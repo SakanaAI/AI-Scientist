@@ -287,29 +287,45 @@ def get_response_from_llm(
 
 
 def extract_json_between_markers(llm_output):
-    # Regular expression pattern to find JSON content between ```json and ```
-    json_pattern = r"```json(.*?)```"
-    matches = re.findall(json_pattern, llm_output, re.DOTALL)
+    if not isinstance(llm_output, str) or not llm_output.strip():
+        return None
 
-    if not matches:
-        # Fallback: Try to find any JSON-like content in the output
-        json_pattern = r"\{.*?\}"
-        matches = re.findall(json_pattern, llm_output, re.DOTALL)
+    # Regular expression pattern to find JSON content between ```json and ```
+    json_pattern = r"```json\s*(.*?)\s*```"
+    matches = re.findall(json_pattern, llm_output, re.DOTALL | re.IGNORECASE)
 
     for json_string in matches:
         json_string = json_string.strip()
         try:
-            parsed_json = json.loads(json_string)
-            return parsed_json
+            return json.loads(json_string)
         except json.JSONDecodeError:
-            # Attempt to fix common JSON issues
             try:
-                # Remove invalid control characters
                 json_string_clean = re.sub(r"[\x00-\x1F\x7F]", "", json_string)
-                parsed_json = json.loads(json_string_clean)
-                return parsed_json
+                return json.loads(json_string_clean)
             except json.JSONDecodeError:
-                continue  # Try next match
+                continue
+
+    # Fallback: scan for balanced/nested JSON objects using JSONDecoder.raw_decode
+    decoder = json.JSONDecoder()
+    idx = 0
+    while idx < len(llm_output):
+        brace_pos = llm_output.find("{", idx)
+        if brace_pos == -1:
+            break
+        candidate = llm_output[brace_pos:]
+        try:
+            parsed_json, _ = decoder.raw_decode(candidate)
+            if isinstance(parsed_json, dict):
+                return parsed_json
+        except json.JSONDecodeError:
+            try:
+                cleaned = re.sub(r"[\x00-\x1F\x7F]", "", candidate)
+                parsed_json, _ = decoder.raw_decode(cleaned)
+                if isinstance(parsed_json, dict):
+                    return parsed_json
+            except json.JSONDecodeError:
+                pass
+        idx = brace_pos + 1
 
     return None  # No valid JSON found
 
