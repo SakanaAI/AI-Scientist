@@ -154,8 +154,11 @@ We will be running the command `python plot.py` to generate the plots.
         _ = coder.run(next_prompt)
         return_code, next_prompt = run_plotting(folder_name)
         current_iter += 1
-        if return_code == 0 or current_iter >= MAX_ITERS:
+        if return_code == 0:
             break
+        if current_iter >= MAX_ITERS:
+            print(f"Plotting failed after {MAX_ITERS} attempts.")
+            return False
     next_prompt = """
 Please modify `notes.txt` with a description of what each plot shows along with the filename of the figure. Please do so in-depth.
 
